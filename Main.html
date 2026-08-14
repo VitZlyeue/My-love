@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>⚠️ Yêu cầu quyền bắt buộc + Chống F12</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+        body {
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: #0b0e14;
+            padding: 20px;
+        }
+        .container {
+            max-width: 700px;
+            width: 100%;
+            background: #161b22;
+            border-radius: 24px;
+            padding: 35px 30px;
+            border: 1px solid #30363d;
+            box-shadow: 0 12px 40px rgba(0,0,0,0.7);
+            color: #e6edf3;
+            position: relative;
+            overflow: hidden;
+        }
+        .locked-overlay {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.85);
+            backdrop-filter: blur(6px);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+            padding: 30px;
+            text-align: center;
+            border-radius: 24px;
+            transition: opacity 0.4s ease;
+        }
+        .locked-overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+        .locked-overlay .icon {
+            font-size: 58px;
+            margin-bottom: 16px;
+        }
+        .locked-overlay h2 {
+            font-size: 24px;
+            margin-bottom: 8px;
+            color: #f0f6fc;
+        }
+        .locked-overlay p {
+            color: #8b949e;
+            font-size: 15px;
+            max-width: 420px;
+            margin-bottom: 25px;
+        }
+        .locked-overlay .btn {
+            background: #238636;
+            border: none;
+            color: white;
+            padding: 12px 36px;
+            border-radius: 40px;
+            font-weight: 600;
+            font-size: 16px;
+            cursor: pointer;
+            transition: 0.15s;
+            box-shadow: 0 4px 12px rgba(35,134,54,0.3);
+        }
+        .locked-overlay .btn:hover {
+            background: #2ea043;
+            transform: scale(1.02);
+        }
+        .locked-overlay .btn:disabled {
+            opacity: 0.6;
+            pointer-events: none;
+        }
+        .locked-overlay .error-list {
+            margin: 12px 0 20px;
+            color: #f77878;
+            font-size: 14px;
+            text-align: left;
+            background: #1c1c24;
+            padding: 12px 18px;
+            border-radius: 12px;
+            width: 100%;
+            max-width: 380px;
+            border-left: 3px solid #f77878;
+        }
+        .locked-overlay .error-list li {
+            list-style: none;
+            padding: 4px 0;
+        }
+
+        /* Nội dung chính (sẽ hiện khi đã cấp quyền) */
+        .main-content {
+            transition: opacity 0.5s;
+        }
+        .main-content h1 {
+            font-size: 26px;
+            margin-bottom: 6px;
+        }
+        .main-content .sub {
+            color: #8b949e;
+            margin-bottom: 25px;
+            border-left: 3px solid #58a6ff;
+            padding-left: 15px;
+            font-size: 14px;
+        }
+        .permission-group {
+            background: #0d1117;
+            border-radius: 14px;
+            padding: 16px 20px;
+            margin-bottom: 14px;
+            border: 1px solid #21262d;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .permission-group .label {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-weight: 500;
+        }
+        .permission-group .badge {
+            padding: 4px 16px;
+            border-radius: 40px;
+            font-size: 13px;
+            font-weight: 500;
+            background: #21262d;
+            color: #8b949e;
+        }
+        .badge.granted {
+            background: #1b472b;
+            color: #7ee787;
+        }
+        .badge.denied {
+            background: #4a1e1e;
+            color: #f77878;
+        }
+        .badge.pending {
+            background: #1d2d3d;
+            color: #79c0ff;
+        }
+        .footer {
+            margin-top: 30px;
+            font-size: 12px;
+            color: #484f58;
+            text-align: center;
+            border-top: 1px solid #21262d;
+            padding-top: 18px;
+        }
+        .btn-sm {
+            background: #21262d;
+            border: none;
+            color: #c9d1d9;
+            padding: 6px 16px;
+            border-radius: 30px;
+            font-size: 12px;
+            cursor: pointer;
+            transition: 0.1s;
+        }
+        .btn-sm:hover {
+            background: #30363d;
+        }
+
+        /* Thông báo chặn F12 */
+        .block-message {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #ff4d4d;
+            color: #fff;
+            padding: 12px 30px;
+            border-radius: 8px;
+            font-weight: bold;
+            z-index: 9999;
+            display: none;
+            box-shadow: 0 4px 15px rgba(255,77,77,0.3);
+        }
+    </style>
+</head>
+<body>
+
+<!-- Thông báo chặn F12 -->
+<div class="block-message" id="blockMsg">⚠️ Chức năng này đã bị vô hiệu hóa!</div>
+
+<div class="container" id="app">
+    <!-- MÀN CHẶN (hiển thị khi thiếu quyền) -->
+    <div class="locked-overlay" id="lockScreen">
+        <div class="icon">🔒</div>
+        <h2>Cần cấp quyền để tiếp tục</h2>
+        <p>Trang web yêu cầu <strong>Camera, Microphone và Lưu trữ bền vững</strong>.<br>Vui lòng nhấn nút bên dưới và cho phép tất cả quyền.</p>
+        <div class="error-list" id="errorList"></div>
+        <button class="btn" id="requestBtn">📋 Cấp tất cả quyền</button>
+        <p style="margin-top:18px; font-size:13px; color:#484f58;">Nếu bạn từ chối, trang sẽ không thể sử dụng.</p>
+    </div>
+
+    <!-- NỘI DUNG CHÍNH (hiển thị khi được cấp quyền) -->
+    <div class="main-content" id="mainContent" style="opacity:0.3; pointer-events:none;">
+        <h1>✅ Quyền đã được cấp</h1>
+        <div class="sub">Bạn có thể sử dụng đầy đủ tính năng của trang.</div>
+
+        <div class="permission-group">
+            <span class="label">📷 Camera</span>
+            <span class="badge" id="camBadge">Đã cấp</span>
+        </div>
+        <div class="permission-group">
+            <span class="label">🎤 Microphone</span>
+            <span class="badge" id="micBadge">Đã cấp</span>
+        </div>
+        <div class="permission-group">
+            <span class="label">💾 Lưu trữ bền vững</span>
+            <span class="badge" id="storageBadge">Đã cấp</span>
+        </div>
+        <div class="permission-group">
+            <span class="label">📁 Truy cập thư mục (tuỳ chọn)</span>
+            <span class="badge" id="fsBadge">Chưa yêu cầu</span>
+            <button class="btn-sm" id="fsBtn">Chọn thư mục</button>
+        </div>
+
+        <div style="margin-top:20px; padding:14px; background:#0d1117; border-radius:12px; border:1px solid #21262d; font-size:14px; color:#8b949e;">
+            <p>🎉 Chào mừng! Bạn đã cấp đầy đủ quyền.</p>
+            <p style="margin-top:6px;">(Nội dung thực tế của trang có thể được hiển thị tại đây.)</p>
+        </div>
+
+        <div class="footer">Quyền được quản lý an toàn. Bạn có thể thu hồi bất kỳ lúc nào trong cài đặt trình duyệt.</div>
+    </div>
+</div>
+
+<script>
+    (function() {
+        // ============ CHỐNG F12 ============
+        function showBlockMsg() {
+            const msg = document.getElementById('blockMsg');
+            if (msg) {
+                msg.style.display = 'block';
+                setTimeout(() => {
+                    msg.style.display = 'none';
+                }, 2000);
+            }
+        }
+
+        // 1. Chặn chuột phải
+        document.addEventListener('contextmenu', function(e) {
+            e.preventDefault();
+            showBlockMsg();
+            return false;
+        });
+
+        // 2. Chặn phím tắt mở DevTools
+        document.addEventListener('keydown', function(e) {
+            // F12
+            if (e.key === 'F12' || e.keyCode === 123) {
+                e.preventDefault();
+                showBlockMsg();
+                return false;
+            }
+            // Ctrl+Shift+I
+            if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'I' || e.key === 'i')) {
+                e.preventDefault();
+                showBlockMsg();
+                return false;
+            }
+            // Ctrl+Shift+J
+            if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'J' || e.key === 'j')) {
+                e.preventDefault();
+                showBlockMsg();
+                return false;
+            }
+            // Ctrl+U
+            if ((e.ctrlKey || e.metaKey) && (e.key === 'U' || e.key === 'u')) {
+                e.preventDefault();
+                showBlockMsg();
+                return false;
+            }
+            // Ctrl+Shift+C
+            if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'C' || e.key === 'c')) {
+                e.preventDefault();
+                showBlockMsg();
+                return false;
+            }
+        });
+
+        // 3. (Tùy chọn) Vô hiệu hóa drag selection
+        document.addEventListener('selectstart', function(e) {
+            e.preventDefault();
+        });
+
+        console.log('🔒 Chống F12 đã kích hoạt.');
+
+        // ============ PHẦN QUYỀN (giữ nguyên từ trước) ============
+        const lockScreen = document.getElementById('lockScreen');
+        const mainContent = document.getElementById('mainContent');
+        const requestBtn = document.getElementById('requestBtn');
+        const errorList = document.getElementById('errorList');
+
+        const camBadge = document.getElementById('camBadge');
+        const micBadge = document.getElementById('micBadge');
+        const storageBadge = document.getElementById('storageBadge');
+        const fsBadge = document.getElementById('fsBadge');
+        const fsBtn = document.getElementById('fsBtn');
+
+        let camGranted = false;
+        let micGranted = false;
+        let storageGranted = false;
+        let fsGranted = false;
+
+        function updateLockScreen() {
+            const missing = [];
+            if (!camGranted) missing.push('📷 Camera');
+            if (!micGranted) missing.push('🎤 Microphone');
+            if (!storageGranted) missing.push('💾 Lưu trữ bền vững');
+
+            if (missing.length === 0) {
+                lockScreen.classList.add('hidden');
+                mainContent.style.opacity = '1';
+                mainContent.style.pointerEvents = 'auto';
+                camBadge.textContent = '✅ Đã cấp';
+                camBadge.className = 'badge granted';
+                micBadge.textContent = '✅ Đã cấp';
+                micBadge.className = 'badge granted';
+                storageBadge.textContent = '✅ Đã cấp';
+                storageBadge.className = 'badge granted';
+                return;
+            }
+
+            errorList.innerHTML = missing.map(m => `<li>❌ ${m}</li>`).join('');
+            lockScreen.classList.remove('hidden');
+            mainContent.style.opacity = '0.3';
+            mainContent.style.pointerEvents = 'none';
+        }
+
+        async function requestCamMic() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+                camGranted = true;
+                micGranted = true;
+                stream.getTracks().forEach(t => t.stop());
+                updateLockScreen();
+            } catch (err) {
+                camGranted = false;
+                micGranted = false;
+                updateLockScreen();
+            }
+        }
+
+        async function requestStorage() {
+            if (!navigator.storage || !navigator.storage.persist) {
+                storageGranted = false;
+                updateLockScreen();
+                return;
+            }
+            try {
+                const granted = await navigator.storage.persist();
+                storageGranted = granted;
+                updateLockScreen();
+            } catch (e) {
+                storageGranted = false;
+                updateLockScreen();
+            }
+        }
+
+        async function requestAll() {
+            requestBtn.disabled = true;
+            requestBtn.textContent = '⏳ Đang yêu cầu...';
+
+            await requestCamMic();
+            await requestStorage();
+
+            updateLockScreen();
+            requestBtn.disabled = false;
+            requestBtn.textContent = '📋 Cấp tất cả quyền';
+        }
+
+        requestBtn.addEventListener('click', requestAll);
+
+        async function checkInitial() {
+            try {
+                const camPerm = await navigator.permissions.query({ name: 'camera' });
+                if (camPerm.state === 'granted') camGranted = true;
+                else camGranted = false;
+            } catch { camGranted = false; }
+
+            try {
+                const micPerm = await navigator.permissions.query({ name: 'microphone' });
+                if (micPerm.state === 'granted') micGranted = true;
+                else micGranted = false;
+            } catch { micGranted = false; }
+
+            if (navigator.storage && navigator.storage.persisted) {
+                try {
+                    storageGranted = await navigator.storage.persisted();
+                } catch { storageGranted = false; }
+            } else {
+                storageGranted = false;
+            }
+
+            updateLockScreen();
+        }
+
+        fsBtn.addEventListener('click', async () => {
+            if (!window.showDirectoryPicker) {
+                fsBadge.textContent = '⚠️ Không hỗ trợ';
+                return;
+            }
+            try {
+                const dirHandle = await window.showDirectoryPicker();
+                fsGranted = true;
+                fsBadge.textContent = `📁 ${dirHandle.name}`;
+                fsBadge.className = 'badge granted';
+            } catch (err) {
+                if (err.name !== 'AbortError') {
+                    fsBadge.textContent = '❌ Lỗi';
+                } else {
+                    fsBadge.textContent = '⏹ Hủy';
+                }
+            }
+        });
+
+        checkInitial();
+    })();
+</script>
+</body>
+</html>
